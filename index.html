@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Marwin Juice Shop Accounting</title>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f2f2f2;
+  padding: 20px;
+}
+h1 { color: #2c7; }
+h2 { color: #333; }
+
+section {
+  background: white;
+  padding: 15px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+}
+
+input, select, button {
+  padding: 6px;
+  margin: 4px;
+}
+
+button { cursor: pointer; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 6px;
+  text-align: center;
+}
+
+li { margin-bottom: 6px; }
+</style>
+</head>
+
+<body>
+
+<!-- ===== แก้ชื่อร้านที่นี่ ===== -->
+<h1>🍹 ร้านน้ำผลไม้มาวิน 🍹</h1>
+
+<!-- ================= วัตถุดิบ ================= -->
+<section>
+<h2>1. เพิ่ม / แก้ไข / ลบ วัตถุดิบ</h2>
+
+<input id="ingName" placeholder="ชื่อวัตถุดิบ">
+<input id="ingCost" type="number" placeholder="ราคา / 100g">
+<input id="ingCal" type="number" placeholder="kcal / 100g">
+<button onclick="addIngredient()">บันทึก</button>
+
+<ul id="ingList"></ul>
+</section>
+
+<!-- ================= คำนวณแก้ว ================= -->
+<section>
+<h2>2. คำนวณน้ำผลไม้ 1 แก้ว</h2>
+
+<select id="ingredientSelect"></select>
+<input id="amount" type="number" placeholder="จำนวนกรัม">
+<button onclick="addToCup()">เพิ่มลงแก้ว</button>
+
+<table>
+<thead>
+<tr>
+  <th>วัตถุดิบ</th>
+  <th>กรัม</th>
+  <th>ต้นทุน</th>
+  <th>kcal</th>
+</tr>
+</thead>
+<tbody id="cupTable"></tbody>
+</table>
+
+<p><b>ต้นทุนแก้วนี้:</b> <span id="totalCost">0</span> บาท</p>
+<p><b>พลังงาน:</b> <span id="totalCal">0</span> kcal</p>
+
+<input id="sellPrice" type="number" placeholder="ราคาขาย">
+<p><b>กำไรแก้วนี้:</b> <span id="profit">0</span> บาท</p>
+
+<button onclick="saveSale()">💾 บันทึกการขายแก้วนี้</button>
+<button onclick="resetCup()">♻️ เริ่มแก้วใหม่</button>
+</section>
+
+<!-- ================= รายวัน ================= -->
+<section>
+<h2>3. ยอดขายรายวัน</h2>
+
+<input id="saleDate" type="date">
+<button onclick="renderDailySales()">แสดงยอดขาย</button>
+
+<table>
+<thead>
+<tr>
+  <th>แก้วที่</th>
+  <th>ราคาขาย</th>
+  <th>ต้นทุน</th>
+  <th>กำไร</th>
+</tr>
+</thead>
+<tbody id="dailyTable"></tbody>
+</table>
+
+<p><b>ยอดขายรวม:</b> <span id="dayRevenue">0</span> บาท</p>
+<p><b>กำไรรวม:</b> <span id="dayProfit">0</span> บาท</p>
+</section>
+
+<script>
+/* ================= ข้อมูล ================= */
+let ingredients = JSON.parse(localStorage.getItem("ingredients")) || [];
+let sales = JSON.parse(localStorage.getItem("sales")) || [];
+let cup = [];
+let editIndex = -1;
+
+/* ================= Utilities ================= */
+function saveIngredients() {
+  localStorage.setItem("ingredients", JSON.stringify(ingredients));
+}
+function saveSales() {
+  localStorage.setItem("sales", JSON.stringify(sales));
+}
+
+/* ================= วัตถุดิบ ================= */
+function addIngredient() {
+  const name = ingName.value.trim();
+  const cost = Number(ingCost.value);
+  const cal = Number(ingCal.value);
+  if (!name) return alert("กรุณาใส่ชื่อวัตถุดิบ");
+
+  if (editIndex === -1) {
+    ingredients.push({ name, cost, cal });
+  } else {
+    ingredients[editIndex] = { name, cost, cal };
+    editIndex = -1;
+  }
+
+  ingName.value = ingCost.value = ingCal.value = "";
+  saveIngredients();
+  renderIngredients();
+}
+
+function editIngredient(i) {
+  ingName.value = ingredients[i].name;
+  ingCost.value = ingredients[i].cost;
+  ingCal.value = ingredients[i].cal;
+  editIndex = i;
+}
+
+function deleteIngredient(i) {
+  if (confirm("ลบวัตถุดิบนี้หรือไม่")) {
+    ingredients.splice(i, 1);
+    saveIngredients();
+    renderIngredients();
+  }
+}
+
+function renderIngredients() {
+  ingList.innerHTML = "";
+  ingredientSelect.innerHTML = "";
+  ingredients.forEach((i, index) => {
+    ingList.innerHTML += `
+      <li>${i.name} (${i.cost}฿ / ${i.cal} kcal)
+      <button onclick="editIngredient(${index})">✏️</button>
+      <button onclick="deleteIngredient(${index})">🗑️</button></li>`;
+    ingredientSelect.innerHTML += `<option value="${index}">${i.name}</option>`;
+  });
+}
+
+/* ================= แก้ว ================= */
+function addToCup() {
+  const ing = ingredients[ingredientSelect.value];
+  const g = Number(amount.value);
+  if (!ing || g <= 0) return;
+
+  cup.push({
+    name: ing.name,
+    g,
+    cost: (g / 100) * ing.cost,
+    cal: (g / 100) * ing.cal
+  });
+  renderCup();
+}
+
+function renderCup() {
+  let cost = 0, cal = 0;
+  cupTable.innerHTML = "";
+  cup.forEach(c => {
+    cost += c.cost;
+    cal += c.cal;
+    cupTable.innerHTML += `
+      <tr><td>${c.name}</td><td>${c.g}</td>
+      <td>${c.cost.toFixed(2)}</td><td>${c.cal.toFixed(0)}</td></tr>`;
+  });
+
+  totalCost.innerText = cost.toFixed(2);
+  totalCal.innerText = cal.toFixed(0);
+  profit.innerText = (Number(sellPrice.value) - cost).toFixed(2);
+}
+
+sellPrice.oninput = renderCup;
+
+function resetCup() {
+  cup = [];
+  sellPrice.value = "";
+  renderCup();
+}
+
+/* ================= การขาย ================= */
+function saveSale() {
+  const sell = Number(sellPrice.value);
+  const cost = Number(totalCost.innerText);
+  if (sell <= 0 || cup.length === 0) {
+    return alert("กรุณาคำนวณแก้วก่อนบันทึก");
+  }
+
+  const date = new Date().toISOString().slice(0,10);
+  sales.push({
+    date,
+    sell,
+    cost,
+    profit: sell - cost
+  });
+  saveSales();
+  resetCup();
+  alert("บันทึกการขายแล้ว");
+}
+
+/* ================= รายวัน ================= */
+function renderDailySales() {
+  const date = saleDate.value;
+  dailyTable.innerHTML = "";
+  let revenue = 0, profitSum = 0;
+
+  sales.filter(s => s.date === date).forEach((s, i) => {
+    revenue += s.sell;
+    profitSum += s.profit;
+    dailyTable.innerHTML += `
+      <tr><td>${i+1}</td><td>${s.sell}</td>
+      <td>${s.cost.toFixed(2)}</td>
+      <td>${s.profit.toFixed(2)}</td></tr>`;
+  });
+
+  dayRevenue.innerText = revenue.toFixed(2);
+  dayProfit.innerText = profitSum.toFixed(2);
+}
+
+/* ================= เริ่มต้น ================= */
+renderIngredients();
+saleDate.value = new Date().toISOString().slice(0,10);
+</script>
+
+</body>
+</html>
